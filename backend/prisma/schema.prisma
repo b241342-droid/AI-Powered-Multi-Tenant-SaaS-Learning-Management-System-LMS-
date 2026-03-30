@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// TENANT CONFIGURATION
+// -----------------------------------------------------------------------------
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  domain    String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  courses     Course[]
+  modules     Module[]
+  lessons     Lesson[]
+  enrollments Enrollment[]
+}
+
+enum Role {
+  ADMIN
+  INSTRUCTOR
+  STUDENT
+}
+
+model User {
+  id             String       @id @default(uuid())
+  email          String       @unique
+  passwordHash   String
+  role           Role         @default(STUDENT)
+  
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  coursesCreated Course[]     @relation("CourseInstructor")
+  enrollments    Enrollment[]
+
+  @@unique([email, organizationId]) // A user email must be unique per organization
+  @@index([organizationId])
+}
+
+// -----------------------------------------------------------------------------
+// LMS CORE ENTITIES
+// -----------------------------------------------------------------------------
+
+model Course {
+  id             String       @id @default(uuid())
+  title          String
+  description    String?
+  published      Boolean      @default(false)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  instructorId   String
+  instructor     User         @relation("CourseInstructor", fields: [instructorId], references: [id])
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  modules        Module[]
+  enrollments    Enrollment[]
+
+  @@index([organizationId])
+  @@index([instructorId])
+}
+
+model Module {
+  id             String       @id @default(uuid())
+  title          String
+  description    String?
+  order          Int          @default(0)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  courseId       String
+  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  lessons        Lesson[]
+
+  @@index([organizationId])
+  @@index([courseId])
+}
+
+model Lesson {
+  id             String       @id @default(uuid())
+  title          String
+  content        String?
+  videoUrl       String?
+  order          Int          @default(0)
+  isPublished    Boolean      @default(false)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  moduleId       String
+  module         Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([moduleId])
+}
+
+model Enrollment {
+  id             String       @id @default(uuid())
+  
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  courseId       String
+  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  progress       Float        @default(0.0) // Track completion percentage
+  enrolledAt     DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([userId, courseId]) // A user can only enroll in a course once
+  @@index([organizationId])
+  @@index([userId])
+  @@index([courseId])
+}
